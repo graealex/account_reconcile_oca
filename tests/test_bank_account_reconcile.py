@@ -1,5 +1,7 @@
 import time
 
+from lxml import etree
+
 from odoo import Command
 from odoo.tests import Form, tagged
 from odoo.tools import mute_logger
@@ -456,6 +458,53 @@ class TestReconciliationWidget(TestAccountReconciliationCommon):
         self.assertEqual(inv2.amount_residual_signed, -70)
 
     @mute_logger("odoo.models.unlink")
+    def test_onchange_keeps_stored_line_ids(self):
+        """
+        The web client only sends the changed fields with an onchange. The
+        server then works on a virtual copy of the statement line, whose journal
+        items are virtual as well. The reconcile data must still refer to the
+        stored journal items, otherwise selecting the bank line afterwards
+        fails.
+        """
+        bank_stmt_line = self.acc_bank_stmt_line_model.create(
+            {
+                "name": "testLine",
+                "journal_id": self.bank_journal_euro.id,
+                "amount": 100,
+                "date": time.strftime("%Y-07-15"),
+            }
+        )
+        liquidity_lines, _suspense_lines, _other_lines = (
+            bank_stmt_line._seek_for_lines()
+        )
+        view = self.env.ref(
+            "account_reconcile_oca.bank_statement_line_form_reconcile_view"
+        )
+        arch = self.acc_bank_stmt_line_model.get_view(view.id, "form")["arch"]
+        fields_spec = {
+            node.get("name"): {} for node in etree.fromstring(arch).iter("field")
+        }
+
+        def onchange(values):
+            self.env.invalidate_all()
+            return bank_stmt_line.onchange(values, list(values), fields_spec)["value"]
+
+        # Applying and removing a model rebuilds the data inside the onchange
+        value = onchange({"manual_model_id": self.rule.id})
+        bank_stmt_line.reconcile_data_info = value["reconcile_data_info"]
+        value = onchange({"manual_model_id": False})
+        bank_stmt_line.reconcile_data_info = value["reconcile_data_info"]
+        data = bank_stmt_line.reconcile_data_info["data"]
+        self.assertEqual(data[0]["kind"], "liquidity")
+        self.assertEqual(data[0]["id"], liquidity_lines.id)
+        self.assertEqual(
+            data[0]["reference"], f"account.move.line;{liquidity_lines.id}"
+        )
+        # Selecting the bank line itself (first row of the widget)
+        value = onchange({"manual_reference": data[0]["reference"]})
+        self.assertEqual(value["manual_kind"], "liquidity")
+        self.assertEqual(value["manual_line_id"], liquidity_lines.id)
+
     def test_reconcile_model(self):
         """
         We want to test what happens when we select an reconcile model to fill a

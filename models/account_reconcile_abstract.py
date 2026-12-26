@@ -89,11 +89,16 @@ class AccountReconcileAbstract(models.AbstractModel):
         else:
             currency_amount = self.amount_currency or self.amount
             line_currency = self._get_reconcile_currency()
+        # Inside an onchange the journal items of the record are virtual copies
+        # (NewId) of the stored ones. The data is saved and sent back by the
+        # client, so it must always carry the id of the stored journal item.
+        line_ids = line._origin.ids
+        line_id = line._origin.id
         vals = {
             "move_id": move and line.move_id.id,
             "move": move and line.move_id.display_name,
-            "reference": f"account.move.line;{line.id}",
-            "id": line.id,
+            "reference": f"account.move.line;{line_id}",
+            "id": line_id,
             "account_id": [line.account_id.id, line.account_id.display_name],
             "partner_id": [line.partner_id.id, line.partner_id.display_name]
             if line.partner_id
@@ -126,7 +131,7 @@ class AccountReconcileAbstract(models.AbstractModel):
             vals["original_amount"] = abs(original_amount)
             vals["original_amount_unsigned"] = original_amount
         if is_counterpart:
-            vals["counterpart_line_ids"] = line.ids
+            vals["counterpart_line_ids"] = line_ids
         return [vals]
 
     def add_multiple_lines(self, domain):

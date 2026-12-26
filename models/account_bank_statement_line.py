@@ -418,7 +418,10 @@ class AccountBankStatementLine(models.Model):
         self.manual_name = line["name"]
         self.manual_exchange_counterpart = line.get("is_exchange_counterpart", False)
         self.manual_partner_id = line.get("partner_id") and line["partner_id"][0]
-        manual_line = self.env["account.move.line"].browse(line["id"]).exists()
+        # Data saved before the ids were taken from the stored journal items
+        # can still hold a text such as "NewId_81" here.
+        line_id = line["id"] if isinstance(line["id"], int) else False
+        manual_line = self.env["account.move.line"].browse(line_id).exists()
         self.manual_line_id = manual_line
         self.analytic_distribution = line.get("analytic_distribution", {})
         if self.manual_line_id:
