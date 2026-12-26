@@ -26,6 +26,10 @@ Python
   "Set as Checked" sets it to `reviewed`. Lines in state `todo` or `anomaly` count as
   "to check", as on Odoo's own journal dashboard.
 - `res.partner.bank.sanitized_acc_number` is now `sanitized_account_number`.
+- The reconcile data always carries the ids of the stored journal items. The Odoo 20 web
+  client sends only the changed fields with an onchange, so the server rebuilds the data
+  on a virtual copy of the statement line. The ids of that copy ("NewId_81") ended up in
+  the data, and clicking the bank line in the widget afterwards raised a database error.
 
 Views
 
@@ -61,12 +65,14 @@ Tests
   per module and cannot be subclassed for a single module.
 - One browser test was added (unselecting a badge on a required field), one was adjusted
   to the selection on mount.
+- One Python test was added that sends onchange requests the way the web client does
+  (changed fields only).
 
 ## How it was tested
 
 Against the Odoo 20.0 source of 14.12.2026 (commit 637b30ff, OWL 3.0.0-beta.2):
 
-- Install on an empty database together with the module's test suite: 66 Python tests
+- Install on an empty database together with the module's test suite: 67 Python tests
   and 8 browser unit tests (51 assertions), all passing, no warnings from the module.
 - By hand in Chrome on a database with the German chart of accounts (SKR03): open the
   screen from the journal dashboard, select lines, match a payment with an invoice (full
