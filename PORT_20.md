@@ -30,6 +30,11 @@ Python
 Views
 
 - `t-esc` is not accepted in view definitions any more, replaced by `t-out`.
+- The button on the journal dashboard reads "<n> Items to reconcile" instead of
+  "Reconcile <n> Items". The old wording was two separate terms around the
+  number, which fixed the English word order for every language (German showed
+  "Abstimmen 39 Einträge"). Only the German translation of the new term is
+  filled in.
 - Font Awesome is gone in Odoo 20. The two icons of the module use the new icon set
   (`icon="format_list_bulleted"`, `data-icon="delete"`).
 

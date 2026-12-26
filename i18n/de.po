@@ -314,8 +314,8 @@ msgstr "Ist abgestimmt"
 
 #. module: account_reconcile_oca
 #: model_terms:ir.ui.view,arch_db:account_reconcile_oca.account_journal_dashboard_kanban_view
-msgid "Items"
-msgstr "Einträge"
+msgid "Items to reconcile"
+msgstr "Einträge abstimmen"
 
 #. module: account_reconcile_oca
 #: model:ir.model,name:account_reconcile_oca.model_account_journal

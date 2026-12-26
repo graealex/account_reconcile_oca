@@ -309,7 +309,7 @@ msgstr ""
 
 #. module: account_reconcile_oca
 #: model_terms:ir.ui.view,arch_db:account_reconcile_oca.account_journal_dashboard_kanban_view
-msgid "Items"
+msgid "Items to reconcile"
 msgstr ""
 
 #. module: account_reconcile_oca
