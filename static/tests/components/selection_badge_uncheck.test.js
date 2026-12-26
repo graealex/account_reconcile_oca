@@ -50,3 +50,22 @@ test("Check Badge Selection and management", async () => {
     expect(`[name="child_id"] .o_selection_badge.active`).toHaveCount(1);
     expect(`[name="child_id"] .o_selection_badge.active`).toHaveText("value 1");
 });
+
+test("Selected badge can be unselected, also on a required field", async () => {
+    await mountView({
+        type: "form",
+        resId: 1,
+        resIds: [1],
+        resModel: "main.element",
+        arch: `
+            <form>
+                <field name="child_id" widget="selection_badge_uncheck" required="1" />
+            </form>`,
+    });
+    await click(`[name="child_id"] .o_selection_badge:contains("value 1")`);
+    await animationFrame();
+    expect(`[name="child_id"] .o_selection_badge.active`).toHaveCount(1);
+    await click(`[name="child_id"] .o_selection_badge:contains("value 1")`);
+    await animationFrame();
+    expect(`[name="child_id"] .o_selection_badge.active`).toHaveCount(0);
+});

@@ -1,3 +1,7 @@
+.. note::
+   This copy is a port to Odoo 20.0 that is not part of OCA/account-reconcile.
+   See `PORT_20.md <PORT_20.md>`_ for what was changed and how it was tested.
+
 .. image:: https://odoo-community.org/readme-banner-image
    :target: https://odoo-community.org/get-involved?utm_source=readme
    :alt: Odoo Community Association

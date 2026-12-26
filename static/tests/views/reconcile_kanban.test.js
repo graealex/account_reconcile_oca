@@ -45,8 +45,7 @@ test("Check Kanban View", async () => {
         "value 1",
         "value 2",
     ]);
-    expect(".o_account_reconcile_oca_info .o_form_view").toHaveCount(0);
-    await click(".o_kanban_record .o_kanban_record_title");
+    // The first line is selected as soon as the view is mounted
     await animationFrame();
     expect(".o_account_reconcile_oca_info .o_form_view").toHaveCount(1);
     expect(

@@ -1,16 +1,15 @@
 import {FetchRecordError} from "@web/model/relational_model/errors";
 import {FormController} from "@web/views/form/form_controller";
+import {render} from "@web/owl2/utils";
 import {useService} from "@web/core/utils/hooks";
 import {useViewButtons} from "@web/views/view_button/view_button_hook";
-const {useRef} = owl;
 
 export class ReconcileFormController extends FormController {
     setup() {
         super.setup(...arguments);
         this.env.exposeController(this);
         this.orm = useService("orm");
-        const rootRef = useRef("root");
-        useViewButtons(rootRef, {
+        useViewButtons(this.rootRef, {
             reload: this.reloadFormController.bind(this),
             beforeExecuteAction: this.beforeExecuteActionButton.bind(this),
             afterExecuteAction: this.afterExecuteActionButton.bind(this),
@@ -20,9 +19,10 @@ export class ReconcileFormController extends FormController {
         return this.env.config.getDisplayName();
     }
     async reloadFormController() {
-        var is_reconciled = this.model.root.data.is_reconciled;
-        var forceRefresh = false;
+        const wasReconciled = this.model.root.data.is_reconciled;
+        const previousReviewState = this.model.root.data.review_state;
         const journalId = this.model.root.data.journal_id;
+        var forceRefresh = false;
         try {
             await this.model.root.load();
         } catch (e) {
@@ -33,14 +33,17 @@ export class ReconcileFormController extends FormController {
                 throw e;
             }
         }
-        if (
-            this.env.parentController &&
-            (forceRefresh || (!is_reconciled && this.model.root.data.is_reconciled))
-        ) {
+        const parentController = this.env.parentController;
+        const isReconciled = this.model.root.data.is_reconciled;
+        const justReconciled = !wasReconciled && isReconciled;
+        // The list on the left shows a "To check" badge per line, so it also
+        // has to follow a change of the review state.
+        const reviewChanged = previousReviewState !== this.model.root.data.review_state;
+        if (parentController && (forceRefresh || justReconciled || reviewChanged)) {
             // We will update the parent controller every time we reload the form.
-            await this.env.parentController.model.root.load();
-            await this.env.parentController.render(true);
-            if (journalId) {
+            await parentController.model.root.load();
+            render(parentController, true);
+            if (journalId && justReconciled) {
                 // This only happens when we press the reconcile button for showing rainbow man
                 // Should not affect if we are in the reconcile view
                 const message = await this.orm.call(
@@ -49,11 +52,11 @@ export class ReconcileFormController extends FormController {
                     [[journalId.id]]
                 );
                 if (message) {
-                    this.env.parentController.setRainbowMan(message);
+                    parentController.setRainbowMan(message);
                 }
             }
             // Refreshing
-            this.env.parentController.selectRecord();
+            await parentController.selectRecord();
         }
     }
 }

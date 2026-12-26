@@ -12,20 +12,21 @@ from dateutil.relativedelta import relativedelta
 
 from odoo import Command, api, fields, models, tools
 from odoo.exceptions import UserError
-from odoo.tools import SQL, Query, float_compare, float_is_zero
+from odoo.models import Query
+from odoo.tools import SQL, float_compare, float_is_zero
 
 
 class AccountBankStatementLine(models.Model):
     _name = "account.bank.statement.line"
-    _inherit = ["account.bank.statement.line", "account.reconcile.abstract"]
+    _inherit = ("account.bank.statement.line", "account.reconcile.abstract")
 
     reconcile_data_info = fields.Json(
         inverse="_inverse_reconcile_data_info", compute="_compute_reconcile_data_info"
     )
     reconcile_mode = fields.Selection(
-        selection=lambda self: self.env["account.journal"]
-        ._fields["reconcile_mode"]
-        .selection
+        selection=lambda self: (
+            self.env["account.journal"]._fields["reconcile_mode"].selection
+        )
     )
     reconcile_data = fields.Json()
     manual_line_id = fields.Many2one(
@@ -530,15 +531,16 @@ class AccountBankStatementLine(models.Model):
             )
         self.previous_manual_amount_in_currency = self.manual_amount_in_currency
         for line in data:
-            if line["reference"] == self.manual_reference:
-                if self._check_line_changed(line):
-                    line_vals = self._get_manual_reconcile_vals()
-                    line_vals["kind"] = (
-                        line["kind"] if line["kind"] != "suspense" else "other"
-                    )
-                    line.update(line_vals)
-                    if line["kind"] == "liquidity":
-                        self._update_move_partner()
+            if line["reference"] == self.manual_reference and self._check_line_changed(
+                line
+            ):
+                line_vals = self._get_manual_reconcile_vals()
+                line_vals["kind"] = (
+                    line["kind"] if line["kind"] != "suspense" else "other"
+                )
+                line.update(line_vals)
+                if line["kind"] == "liquidity":
+                    self._update_move_partner()
             if self.manual_line_id and self.manual_line_id.id == line.get(
                 "original_exchange_line_id"
             ):
@@ -639,7 +641,7 @@ class AccountBankStatementLine(models.Model):
                     "reference": f"reconcile_auxiliary;{reconcile_auxiliary_id}",
                     "id": False,
                     "amount": amount,
-                    "debit": amount if amount > 0 else 0,
+                    "debit": max(0, amount),
                     "credit": -amount if amount < 0 else 0,
                     "kind": "other",
                     "account_id": [
@@ -671,7 +673,7 @@ class AccountBankStatementLine(models.Model):
         return new_data, reconcile_auxiliary_id
 
     def _default_reconcile_data(self):
-        liquidity_lines, suspense_lines, other_lines = self._seek_for_lines()
+        liquidity_lines, _suspense_lines, other_lines = self._seek_for_lines()
         data = []
         reconcile_auxiliary_id = 1
         for line in liquidity_lines:
@@ -705,8 +707,9 @@ class AccountBankStatementLine(models.Model):
                             data += lines
                         continue
                     partial = partial_lines.filtered(
-                        lambda r, line=reconciled_line: r.debit_move_id == line
-                        or r.credit_move_id == line
+                        lambda r, line=reconciled_line: (
+                            r.debit_move_id == line or r.credit_move_id == line
+                        )
                     )
                     partial_amount = sum(
                         partial.filtered(
@@ -726,14 +729,16 @@ class AccountBankStatementLine(models.Model):
                             "debit": partial_amount < 0 and -partial_amount,
                             "currency_amount": sum(
                                 partial.filtered(
-                                    lambda r, line=reconciled_line: r.credit_move_id
-                                    == line
+                                    lambda r, line=reconciled_line: (
+                                        r.credit_move_id == line
+                                    )
                                 ).mapped("credit_amount_currency")
                             )
                             - sum(
                                 partial.filtered(
-                                    lambda r, line=reconciled_line: r.debit_move_id
-                                    == line
+                                    lambda r, line=reconciled_line: (
+                                        r.debit_move_id == line
+                                    )
                                 ).mapped("debit_amount_currency")
                             ),
                         },
@@ -865,8 +870,10 @@ class AccountBankStatementLine(models.Model):
 
     def _all_partials_lines(self, lines):
         reconciliation_lines = lines.filtered(
-            lambda x: x.account_id.reconcile
-            or x.account_id.account_type in ("asset_cash", "liability_credit_card")
+            lambda x: (
+                x.account_id.reconcile
+                or x.account_id.account_type in ("asset_cash", "liability_credit_card")
+            )
         )
         current_lines = reconciliation_lines
         current_partials = self.env["account.partial.reconcile"]
@@ -1005,7 +1012,7 @@ class AccountBankStatementLine(models.Model):
                     )
             move.invalidate_recordset()
         move._post()
-        for _account, lines in to_reconcile.items():
+        for lines in to_reconcile.values():
             lines.reconcile()
 
     def unreconcile_bank_line(self):
@@ -1024,8 +1031,10 @@ class AccountBankStatementLine(models.Model):
         to_reverse = (
             self.line_ids._all_reconciled_lines()
             .filtered(
-                lambda line: line.move_id != self.move_id
-                and (line.matched_debit_ids or line.matched_credit_ids)
+                lambda line: (
+                    line.move_id != self.move_id
+                    and (line.matched_debit_ids or line.matched_credit_ids)
+                )
             )
             .mapped("move_id")
         )
@@ -1082,7 +1091,7 @@ class AccountBankStatementLine(models.Model):
         done = self.browse()
         for record_id, rule_models in res.items():
             record = self.browse(record_id).with_prefetch(to_do.ids)
-            liquidity_lines, suspense_lines, other_lines = record._seek_for_lines()
+            liquidity_lines, _suspense_lines, _other_lines = record._seek_for_lines()
             data = []
             reconcile_auxiliary_id = 1
             for line in liquidity_lines:
@@ -1114,7 +1123,7 @@ class AccountBankStatementLine(models.Model):
         self.flush_recordset()
         self.env["account.move"].flush_model()
         self.env["account.move.line"].flush_model()
-        query = Query(self.env, self._table, self._table_sql)
+        query = Query(self, self._table, self._table_sql)
         move = self.env["account.move"]
         move_line = self.env["account.move.line"]
         account = self.env["account.account"]
@@ -1204,7 +1213,7 @@ class AccountBankStatementLine(models.Model):
         done = self.browse()
         for statement_line_id, move_line_id in self.env.cr.fetchall():
             record = self.browse(statement_line_id)
-            liquidity_lines, suspense_lines, other_lines = record._seek_for_lines()
+            liquidity_lines, _suspense_lines, _other_lines = record._seek_for_lines()
             data = []
             reconcile_auxiliary_id = 1
             for line in liquidity_lines:
@@ -1394,13 +1403,13 @@ class AccountBankStatementLine(models.Model):
 
     def action_to_check(self):
         self.ensure_one()
-        self.move_id.write({"checked": False})
+        self.move_id.write({"review_state": "todo"})
         if self.can_reconcile and self.journal_id.reconcile_mode == "edit":
             self.reconcile_bank_line()
 
     def action_checked(self):
         self.ensure_one()
-        self.move_id.write({"checked": True})
+        self.move_id.write({"review_state": "reviewed"})
 
     def _get_reconcile_line(
         self,
@@ -1608,7 +1617,7 @@ class AccountBankStatementLine(models.Model):
         # TODO: Add more checks
 
     def _get_retrieve_partner_account_query(self):
-        query = Query(self.env, self._table, self._table_sql)
+        query = Query(self, self._table, self._table_sql)
         query.add_join(
             "JOIN",
             self.env["res.partner.bank"]._table,
@@ -1616,7 +1625,7 @@ class AccountBankStatementLine(models.Model):
             SQL(
                 "%s ILIKE '%%' || %s || '%%'",
                 SQL.identifier(
-                    self.env["res.partner.bank"]._table, "sanitized_acc_number"
+                    self.env["res.partner.bank"]._table, "sanitized_account_number"
                 ),
                 SQL.identifier(self._table, "account_number"),
             ),
@@ -1671,7 +1680,7 @@ class AccountBankStatementLine(models.Model):
         return query
 
     def _get_retrieve_partner_name_query(self):
-        query = Query(self.env, self._table, self._table_sql)
+        query = Query(self, self._table, self._table_sql)
         query.add_join(
             "JOIN",
             self.env["res.partner"]._table,

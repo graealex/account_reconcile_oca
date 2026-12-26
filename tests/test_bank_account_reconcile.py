@@ -165,10 +165,12 @@ class TestReconciliationWidget(TestAccountReconciliationCommon):
         on manual lines with foreign currency.
         We enforce the currency rate to be sure that the amounts are correct
         """
+        # Odoo 20 applies a rate from the day after its date, so the rates are
+        # dated one day earlier than the documents that use them.
         self.env["res.currency.rate"].create(
             {
                 "currency_id": self.env.ref("base.USD").id,
-                "name": time.strftime("%Y-07-15"),
+                "name": time.strftime("%Y-07-14"),
                 "rate": 2,
             }
         )
@@ -831,13 +833,13 @@ class TestReconciliationWidget(TestAccountReconciliationCommon):
             f.add_account_move_line_id = receivable1
             self.assertTrue(f.can_reconcile)
         self.assertFalse(bank_stmt_line.is_reconciled)
-        self.assertTrue(bank_stmt_line.checked)
+        self.assertNotEqual(bank_stmt_line.review_state, "todo")
         bank_stmt_line.action_to_check()
         self.assertTrue(bank_stmt_line.is_reconciled)
-        self.assertFalse(bank_stmt_line.checked)
+        self.assertEqual(bank_stmt_line.review_state, "todo")
         bank_stmt_line.action_checked()
         self.assertTrue(bank_stmt_line.is_reconciled)
-        self.assertTrue(bank_stmt_line.checked)
+        self.assertNotEqual(bank_stmt_line.review_state, "todo")
 
     def test_reconcile_invoice_to_check_not_reconciled(self):
         """
@@ -862,13 +864,13 @@ class TestReconciliationWidget(TestAccountReconciliationCommon):
             }
         )
         self.assertFalse(bank_stmt_line.is_reconciled)
-        self.assertTrue(bank_stmt_line.checked)
+        self.assertNotEqual(bank_stmt_line.review_state, "todo")
         bank_stmt_line.action_to_check()
         self.assertFalse(bank_stmt_line.is_reconciled)
-        self.assertFalse(bank_stmt_line.checked)
+        self.assertEqual(bank_stmt_line.review_state, "todo")
         bank_stmt_line.action_checked()
         self.assertFalse(bank_stmt_line.is_reconciled)
-        self.assertTrue(bank_stmt_line.checked)
+        self.assertNotEqual(bank_stmt_line.review_state, "todo")
 
     # Testing widget
 
@@ -1012,7 +1014,9 @@ class TestReconciliationWidget(TestAccountReconciliationCommon):
                 "date": time.strftime("%Y-07-15"),
             }
         )
-        liquidity_lines, suspense_lines, other_lines = bank_stmt_line._seek_for_lines()
+        liquidity_lines, _suspense_lines, _other_lines = (
+            bank_stmt_line._seek_for_lines()
+        )
         with Form(
             bank_stmt_line,
             view="account_reconcile_oca.bank_statement_line_form_reconcile_view",
@@ -1158,16 +1162,18 @@ class TestReconciliationWidget(TestAccountReconciliationCommon):
                 "currency_id": cny.id,
             }
         )
+        # Odoo 20 applies a rate from the day after its date, so the rates are
+        # dated one day earlier than the documents that use them.
         self.env["res.currency.rate"].create(
             {
-                "name": time.strftime("%Y-09-10"),
+                "name": time.strftime("%Y-09-09"),
                 "currency_id": cny.id,
                 "inverse_company_rate": 0.125989013758,
             }
         )
         self.env["res.currency.rate"].create(
             {
-                "name": time.strftime("%Y-09-09"),
+                "name": time.strftime("%Y-09-08"),
                 "currency_id": cny.id,
                 "inverse_company_rate": 0.126225969731,
             }
@@ -1322,17 +1328,19 @@ class TestReconciliationWidget(TestAccountReconciliationCommon):
         # Test we can reconcile lines in foreign currency even if the rate was updated
         # late in odoo, meaning the statement line was created and the rate was updated
         # in odoo after that.
+        # Odoo 20 applies a rate from the day after its date, so the rates are
+        # dated one day earlier than the documents that use them.
         self.env["res.currency.rate"].create(
             {
                 "currency_id": self.env.ref("base.USD").id,
-                "name": time.strftime("%Y-07-14"),
+                "name": time.strftime("%Y-07-13"),
                 "rate": 1.15,
             }
         )
         self.env["res.currency.rate"].create(
             {
                 "currency_id": self.env.ref("base.USD").id,
-                "name": time.strftime("%Y-07-15"),
+                "name": time.strftime("%Y-07-14"),
                 "rate": 1.2,
             }
         )
@@ -1363,11 +1371,13 @@ class TestReconciliationWidget(TestAccountReconciliationCommon):
         self.env["res.currency.rate"].create(
             {
                 "currency_id": self.env.ref("base.USD").id,
-                "name": time.strftime("%Y-07-16"),
+                "name": time.strftime("%Y-07-15"),
                 "rate": 1.25,
             }
         )
-        liquidity_lines, suspense_lines, other_lines = bank_stmt_line._seek_for_lines()
+        liquidity_lines, _suspense_lines, _other_lines = (
+            bank_stmt_line._seek_for_lines()
+        )
         with Form(
             bank_stmt_line,
             view="account_reconcile_oca.bank_statement_line_form_reconcile_view",
@@ -1422,7 +1432,7 @@ class TestReconciliationWidget(TestAccountReconciliationCommon):
                             0,
                             0,
                             {
-                                "acc_number": account_number,
+                                "account_number": account_number,
                             },
                         )
                     ],
@@ -1587,15 +1597,18 @@ class TestReconciliationWidget(TestAccountReconciliationCommon):
         self.assertEqual(5, len(bank_stmt_line_01.move_id.line_ids))
         self.assertEqual(
             bank_stmt_line_01.move_id.line_ids.filtered(
-                lambda r: r.account_id
-                == self.company_data["default_account_receivable"]
+                lambda r: (
+                    r.account_id == self.company_data["default_account_receivable"]
+                )
             ).balance,
             -80,
         )
         self.assertEqual(
             bank_stmt_line_01.move_id.line_ids.filtered(
-                lambda r: r.account_id
-                == self.company_data["default_account_deferred_expense"]
+                lambda r: (
+                    r.account_id
+                    == self.company_data["default_account_deferred_expense"]
+                )
             ).balance,
             -10.1,
         )
@@ -1626,15 +1639,18 @@ class TestReconciliationWidget(TestAccountReconciliationCommon):
         self.assertEqual(4, len(bank_stmt_line_02.move_id.line_ids))
         self.assertEqual(
             bank_stmt_line_02.move_id.line_ids.filtered(
-                lambda r: r.account_id
-                == self.company_data["default_account_receivable"]
+                lambda r: (
+                    r.account_id == self.company_data["default_account_receivable"]
+                )
             ).balance,
             -80,
         )
         self.assertEqual(
             bank_stmt_line_02.move_id.line_ids.filtered(
-                lambda r: r.account_id
-                == self.company_data["default_account_deferred_expense"]
+                lambda r: (
+                    r.account_id
+                    == self.company_data["default_account_deferred_expense"]
+                )
             ).balance,
             -100,
         )

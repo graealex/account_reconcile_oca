@@ -1,4 +1,5 @@
-const {onWillStart, useState, useSubEnv} = owl;
+import {onMounted, onWillStart, proxy} from "@odoo/owl";
+import {render, useSubEnv} from "@web/owl2/utils";
 import {useBus, useService} from "@web/core/utils/hooks";
 import {KanbanController} from "@web/views/kanban/kanban_controller";
 import {View} from "@web/views/view";
@@ -7,11 +8,11 @@ import {router} from "@web/core/browser/router";
 import {useSetupAction} from "@web/search/action_hook";
 
 export class ReconcileController extends KanbanController {
-    async setup() {
+    setup() {
         super.setup();
         this.initialLoad = true;
         this.selectedRecordIndex = -1;
-        this.state = useState({
+        this.state = proxy({
             selectedRecordId: this.props.state?.selectedRecordId,
             journalBalance: 0,
             currency: false,
@@ -31,10 +32,15 @@ export class ReconcileController extends KanbanController {
         this.orm = useService("orm");
         this.action = useService("action");
         this.activeActions = this.props.archInfo.activeActions;
-        useBus(this.model.bus, "update", async () => {
+        const selectAfterLoad = async () => {
             await this.selectRecord();
             this.initialLoad = false;
-        });
+        };
+        useBus(this.model.bus, "update", selectAfterLoad);
+        // The first load is over before the listener above is attached (it is
+        // attached on mount), so no "update" is guaranteed to follow it. Select
+        // the first line here, otherwise the right panel can stay empty.
+        onMounted(selectAfterLoad);
         onWillStart(() => {
             this.updateJournalInfo();
         });
@@ -77,7 +83,7 @@ export class ReconcileController extends KanbanController {
             onClose: async () => {
                 await this.model.root.load();
                 await this.updateJournalInfo();
-                this.render(true);
+                render(this, true);
             },
         });
     }
@@ -121,7 +127,8 @@ export class ReconcileController extends KanbanController {
         } else if (record === undefined) {
             var candidates = this.model.root.records.filter(
                 (modelRecord) =>
-                    !modelRecord.data.is_reconciled || modelRecord.data.to_check
+                    !modelRecord.data.is_reconciled ||
+                    ["todo", "anomaly"].includes(modelRecord.data.review_state)
             );
             if (candidates.length === 0) {
                 candidates = this.model.root.records;
@@ -144,7 +151,7 @@ export class ReconcileController extends KanbanController {
                     useSaveErrorDialog: true,
                 });
                 await this.model.root.load();
-                await this.render(true);
+                render(this, true);
             }
         }
         if (!this.state.selectedRecordId || this.state.selectedRecordId !== resId) {
@@ -202,6 +209,3 @@ ReconcileController.components = {
 };
 
 ReconcileController.template = "account_reconcile_oca.ReconcileController";
-ReconcileController.defaultProps = {
-    ...KanbanController.defaultProps,
-};
